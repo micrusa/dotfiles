@@ -301,8 +301,8 @@ exec --no-startup-id redshift
 # AI Whip Overlay (Antigravity & Codex)
 exec_always --no-startup-id systemctl --user start ai-whip-overlay.service
 
-# Compositor (transparency + frosted blur for Alacritty)
-exec_always --no-startup-id sh -c 'pkill -x picom; picom --config "$HOME/.config/picom/picom.conf" -b'
+# Compositor (zero-lag transparency + rounded corners)
+exec_always --no-startup-id bash -c 'killall -q picom; while pgrep -u $UID -x picom >/dev/null; do sleep 0.1; done; exec picom --config "$HOME/.config/picom/picom.conf" -b'
 
 # Cursor theme (Aurora-Modern)
 exec_always --no-startup-id sh -c 'xrdb -merge "$HOME/.Xresources" && xsetroot -cursor_name left_ptr'
