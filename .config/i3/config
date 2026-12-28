@@ -12,14 +12,14 @@ font xft:Hack Nerd Font Mono 11
 
 floating_modifier $mod
 
-# Open terminal (alacritty)
-bindsym $mod+Return exec alacritty
+# Open terminal (alacritty via IPC daemon for instant ~20ms launch)
+bindsym $mod+Return exec --no-startup-id sh -c 'alacritty msg --socket "${XDG_RUNTIME_DIR:-/run/user/$UID}/alacritty-daemon.sock" create-window --working-directory "$HOME" || exec alacritty --working-directory "$HOME"'
 
 # Window kill command
 bindsym $mod+q kill
 
 hide_edge_borders both
-gaps inner 15
+gaps inner 12
 gaps outer 0
 
 # Custom keybinds
@@ -28,8 +28,8 @@ bindsym $mod+c exec code
 bindsym $mod+n exec zen
 bindsym $mod+Shift+n exec zen --incognito
 
-# Start program launcher (rofi)
-bindsym $mod+d exec --no-startup-id rofi -show run
+# Start program launcher (rofi — minimal frosted glass, run mode)
+bindsym $mod+d exec --no-startup-id rofi -no-lazy-grab -show run
 
 # Focus
 bindsym $mod+Left focus left
@@ -175,7 +175,7 @@ bindsym $mod+Shift+e exec "i3-nagbar -t warning -m 'You pressed the exit shortcu
 bindsym $mod+0 mode "$mode_system"
 set $mode_system (l)ock, (e)xit, switch_(u)ser, (s)uspend, (h)ibernate, (r)eboot, (Shift+s)hutdown
 mode "$mode_system" {
-    bindsym l exec --no-startup-id i3exit lock, mode "default"
+    bindsym l exec --no-startup-id ~/.config/i3/lock-screen, mode "default"
     bindsym s exec --no-startup-id i3exit suspend, mode "default"
     bindsym u exec --no-startup-id i3exit switch_user, mode "default"
     bindsym e exec --no-startup-id i3exit logout, mode "default"
@@ -213,30 +213,32 @@ mode "resize" {
 }
 
 # Autostart applications
-exec --no-startup-id nitrogen --restore; sleep 1; compton -b
+# Nitrogen is restored by boot.sh right after xrandrx sets up displays
 exec --no-startup-id nm-applet
 # exec --no-startup-id xfce4-power-manager
-exec --no-startup-id pamac-tray
-exec --no-startup-id clipit
-exec_always --no-startup-id ff-theme-util
-exec_always --no-startup-id fix_xcursor
-exec_always --no-startup-id $HOME/.config/polybar/launch.sh --shapes
+# Unavailable: exec --no-startup-id pamac-tray
+# Unavailable: exec --no-startup-id clipit
+# Unavailable: exec_always --no-startup-id ff-theme-util
+# Unavailable: exec_always --no-startup-id fix_xcursor
+exec_always --no-startup-id ~/.config/polybar/launch.sh --shapes
 exec zen
 exec flameshot
 exec spotify
 
 # Run my boot script
 exec /home/micrusa/.config/autostart/scripts/boot.sh
+# portable-monitor removed (handled by xrandrx profiles)
 exec xinput set-prop "ELAN050D:01 04F3:315A Touchpad" "libinput Tapping Enabled" 1
 
 # Theme colors
-client.focused #e39866 #1e1e20 #e39866 #e39866 #e39866
-client.focused_inactive #e39866 #1e1e20 #e39866 #dc7f41 #dc7f41
-client.unfocused #e39866 #1e1e20 #e39866 #dc7f41 #dc7f41
-client.urgent #e39866 #1e1e20 #e39866 #dc7f41 #dc7f41
-client.placeholder #e39866 #1e1e20 #e39866 #dc7f41 #dc7f41
+# Aurora Borealis window colors
+client.focused          #42D99A #171D26 #ECFDF7 #6CF2C2 #42D99A
+client.focused_inactive #1E2736 #0B0F17 #9EDBC8 #1E2736 #1E2736
+client.unfocused        #171D26 #0B0F17 #7FA898 #171D26 #171D26
+client.urgent           #FF6B8B #171D26 #ECFDF7 #FF6B8B #FF6B8B
+client.placeholder      #171D26 #0B0F17 #7FA898 #171D26 #171D26
 
-client.background #1e1e20
+client.background       #0B0F17
 
 # Press $mod+Shift+g to enter the gap mode. Choose o or i for modifying outer/inner gaps. Press one of + / - (in-/decrement for current workspace) or 0 (remove gaps for current workspace). If you also press Shift with these keys, the change will be global for all workspaces.
 set $mode_gaps Gaps: (o) outer, (i) inner
@@ -276,11 +278,11 @@ mode "$mode_gaps_outer" {
 }
 
 # set power-manager and volume control
-exec --no-startup-id mate-power-manager
+# Unavailable: exec --no-startup-id mate-power-manager
 
-bindsym XF86AudioRaiseVolume exec "amixer -D pulse sset Master 2%+ unmute"
-bindsym XF86AudioLowerVolume exec "amixer -D pulse sset Master 2%- unmute"
-bindsym XF86AudioMute exec "amixer -q sset Master,0 toggle"
+bindsym XF86AudioRaiseVolume exec --no-startup-id wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 2%+
+bindsym XF86AudioLowerVolume exec --no-startup-id wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-
+bindsym XF86AudioMute exec --no-startup-id wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
 
 # brightness control
 bindsym XF86MonBrightnessUp exec brightnessctl set +5%
@@ -292,3 +294,21 @@ bindsym XF86TouchpadOff exec --no-startup-id synclient Touchpadoff=1
 
 
 exec --no-startup-id /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &
+
+# Scheduled blue light filter
+exec --no-startup-id redshift
+
+# AI Whip Overlay (Antigravity & Codex)
+exec_always --no-startup-id systemctl --user start ai-whip-overlay.service
+
+# Compositor (transparency + frosted blur for Alacritty)
+exec_always --no-startup-id sh -c 'pkill -x picom; picom --config "$HOME/.config/picom/picom.conf" -b'
+
+# Cursor theme (Aurora-Modern)
+exec_always --no-startup-id sh -c 'xrdb -merge "$HOME/.Xresources" && xsetroot -cursor_name left_ptr'
+
+# Pre-warmed Alacritty daemon (keeps GL context + fonts ready for instant Win+Enter)
+exec --no-startup-id sh -c 'cd "$HOME" && exec alacritty --daemon --socket "${XDG_RUNTIME_DIR:-/run/user/$UID}/alacritty-daemon.sock"'
+
+# Snappy keyboard repeat rate (250ms delay, 40 repeats/sec)
+exec_always --no-startup-id xset r rate 250 40

@@ -1,10 +1,10 @@
-/* colors */
+/* Aurora Borealis colors — matched to ~/.config/nitrogen/bg.jpg */
 
 * {
   al:    #00000000;
-  bg:    #1F1F1FFF;
-  bg1:   #1565C0FF;
-  bg2:   #1976D2FF;
-  bg3:   #1E88E5FF;
-  fg:    #FFFFFFFF;
+  bg:    #0B0F17E6;
+  bg1:   #2D1E4FFF;
+  bg2:   #124C52FF;
+  bg3:   #229B79FF;
+  fg:    #ECFDF7FF;
 }

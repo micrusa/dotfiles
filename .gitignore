@@ -1,6 +1,11 @@
 *
+!*/
+!.bashrc
+!.inputrc
+!.fzf.bash
 !.Xresources
-!.config
 !.gitignore
 !README.md
-!.bashrc
+!.config/**
+!.icons/default/index.theme
+!scripts/build_aurora_cursor.py

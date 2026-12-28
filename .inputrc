@@ -1,0 +1,9 @@
+$include /etc/inputrc
+
+# Case-insensitive + colored Tab completion (keeps standard double-Tab)
+set completion-ignore-case on
+set colored-stats on
+
+# Prefix history search with Up/Down arrows
+"\e[A": history-search-backward
+"\e[B": history-search-forward

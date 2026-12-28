@@ -1,3 +1,3 @@
-# My dotfiles
+# My Dotfiles — Aurora Borealis (i3wm)
 
-This repo contains my configs for i3, polybar, alacritty and nitrogen
+Configs for **i3wm**, **Polybar**, **Alacritty 0.17**, **Picom**, **Rofi**, **Dunst**, **Bash**, **Nitrogen**, **xrandrx**, and custom **Aurora-Modern** cursor theme (`scripts/build_aurora_cursor.py`).
