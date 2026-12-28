@@ -75,12 +75,7 @@ alias fpu="flutter pub upgrade"
 alias dr="dart run"
 alias drbr="dart run build_runner watch --delete-conflicting-outputs"
 
-# Zoxide (cached init for ~0ms startup)
-if [ ! -f "$HOME/.cache/zoxide-init.bash" ]; then
-    mkdir -p "$HOME/.cache"
-    zoxide init bash > "$HOME/.cache/zoxide-init.bash" 2>/dev/null
-fi
-[ -f "$HOME/.cache/zoxide-init.bash" ] && . "$HOME/.cache/zoxide-init.bash"
+# (zoxide initialized at the very end of ~/.bashrc so PROMPT_COMMAND hooks stay intact)
 
 # fix gemini cli bug
 alias gemini="npx @google/gemini-cli@latest"
@@ -413,3 +408,10 @@ tailscale() {
             ;;
     esac
 }
+
+# Zoxide (initialized last so its PROMPT_COMMAND hook is preserved; cached for ~0ms startup)
+if [ ! -f "$HOME/.cache/zoxide-init.bash" ]; then
+    mkdir -p "$HOME/.cache"
+    zoxide init bash > "$HOME/.cache/zoxide-init.bash" 2>/dev/null
+fi
+[ -f "$HOME/.cache/zoxide-init.bash" ] && . "$HOME/.cache/zoxide-init.bash"
