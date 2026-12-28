@@ -1,0 +1,72 @@
+# Aurora Borealis theme for Alacritty — matched to ~/.config/nitrogen/bg.jpg & Polybar
+
+[general]
+live_config_reload = true
+
+[window]
+opacity = 0.84
+dynamic_padding = true
+decorations = "None"
+dynamic_title = true
+
+[window.padding]
+x = 14
+y = 12
+
+[scrolling]
+history = 10000
+multiplier = 3
+
+[font]
+size = 11.0
+
+[font.normal]
+family = "Hack Nerd Font Mono"
+style = "Regular"
+
+[font.bold]
+family = "Hack Nerd Font Mono"
+style = "Bold"
+
+[font.italic]
+family = "Hack Nerd Font Mono"
+style = "Italic"
+
+[cursor]
+style = { shape = "Beam", blinking = "On" }
+blink_interval = 550
+unfocused_hollow = true
+
+[colors.primary]
+background = "#0B0F17"
+foreground = "#ECFDF7"
+dim_foreground = "#9EDBC8"
+bright_foreground = "#FFFFFF"
+
+[colors.cursor]
+text = "#0B0F17"
+cursor = "#6CF2C2"
+
+[colors.selection]
+text = "#ECFDF7"
+background = "#4C1D5E"
+
+[colors.normal]
+black   = "#161D2B"
+red     = "#FF6B8B"
+green   = "#4AE3B5"
+yellow  = "#FFD166"
+blue    = "#64B5F6"
+magenta = "#C77DFF"
+cyan    = "#56E0E0"
+white   = "#D8EFE8"
+
+[colors.bright]
+black   = "#4B5B73"
+red     = "#FF8FA8"
+green   = "#78F7CF"
+yellow  = "#FFE08A"
+blue    = "#8CCBFF"
+magenta = "#DDA6FF"
+cyan    = "#8AF2F2"
+white   = "#FFFFFF"

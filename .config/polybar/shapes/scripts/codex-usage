@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Print the remaining Codex (ChatGPT) and Antigravity allowances for Polybar."""
+
+import glob
+import json
+import os
+from pathlib import Path
+import selectors
+import shutil
+import subprocess
+
+
+WEEK_MINUTES = 7 * 24 * 60
+CACHE_FILE = Path.home() / ".cache" / "polybar-codex-usage.json"
+
+# Aurora Borealis status colors
+COLOR_OK = "#8CF5CE"    # >= 50%
+COLOR_WARN = "#FFD166"  # 20% - 49%
+COLOR_LOW = "#FF6B8B"   # < 20%
+COLOR_MUTED = "#9EDBC8"
+
+
+def find_bin(name, fallback_globs):
+    found = shutil.which(name)
+    if found:
+        return found
+    for pattern in fallback_globs:
+        matches = sorted(glob.glob(os.path.expanduser(pattern)), reverse=True)
+        for m in matches:
+            if os.access(m, os.X_OK):
+                return m
+    return name
+
+
+def to_remaining(window):
+    """Return remaining percentage clamped to [0, 100], or None."""
+    if not isinstance(window, dict):
+        return None
+    used = window.get("usedPercent")
+    if used is None:
+        used = window.get("used_percent")
+    if used is None:
+        return None
+    try:
+        return max(0, min(100, round(100 - float(used))))
+    except (ValueError, TypeError):
+        return None
+
+
+def parse_codex_snapshot(snapshot):
+    """Return (hourly, weekly, reserve) remaining quotas from an app-server snapshot."""
+    buckets = snapshot.get("rateLimitsByLimitId") or {}
+
+    codex_limit = buckets.get("codex") or snapshot.get("rateLimits") or {}
+    if not codex_limit:
+        for v in buckets.values():
+            if isinstance(v, dict) and v.get("limitId") == "codex":
+                codex_limit = v
+                break
+
+    hourly = None
+    weekly = None
+    for window_name in ("primary", "secondary"):
+        window = codex_limit.get(window_name) or {}
+        duration = window.get("windowDurationMins")
+        if duration is None:
+            duration = window.get("window_minutes")
+        if duration is not None:
+            if duration == WEEK_MINUTES:
+                weekly = to_remaining(window)
+            elif duration < WEEK_MINUTES:
+                hourly = to_remaining(window)
+
+    if hourly is None:
+        hourly = to_remaining(codex_limit.get("primary"))
+    if weekly is None:
+        weekly = to_remaining(codex_limit.get("secondary"))
+
+    reserve_limit = buckets.get("base_model_inference")
+    if not reserve_limit:
+        for v in buckets.values():
+            if not isinstance(v, dict):
+                continue
+            name = str(v.get("limitName") or "").lower()
+            lid = str(v.get("limitId") or "").lower()
+            if "reserve" in name or "reserve" in lid or lid == "base_model_inference":
+                reserve_limit = v
+                break
+
+    reserve = None
+    if reserve_limit:
+        for window_name in ("primary", "secondary"):
+            rem = to_remaining(reserve_limit.get(window_name))
+            if rem is not None:
+                reserve = rem
+                break
+
+    return hourly, weekly, reserve
+
+
+def save_cache(hourly, weekly, reserve):
+    """Persist last known quotas to disk cache."""
+    try:
+        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_FILE.write_text(
+            json.dumps({"hourly": hourly, "weekly": weekly, "reserve": reserve})
+        )
+    except OSError:
+        pass
+
+
+def load_cache():
+    """Load cached rate-limit values if available."""
+    try:
+        if CACHE_FILE.exists():
+            data = json.loads(CACHE_FILE.read_text())
+            return data.get("hourly"), data.get("weekly"), data.get("reserve")
+    except Exception:
+        pass
+    return None, None, None
+
+
+def read_live_status():
+    """Ask the local Codex app-server for current rate limits."""
+    codex_bin = find_bin("codex", ["~/.local/bin/codex", "~/.npm-global/bin/codex"])
+    process = subprocess.Popen(
+        [codex_bin, "app-server", "--stdio"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        selector = selectors.DefaultSelector()
+        selector.register(process.stdout, selectors.EVENT_READ)
+        requests = (
+            {
+                "id": 0,
+                "method": "initialize",
+                "params": {
+                    "clientInfo": {
+                        "name": "polybar-codex-usage",
+                        "version": "1.1",
+                    }
+                },
+            },
+            {"id": 1, "method": "account/rateLimits/read", "params": None},
+        )
+        for request in requests:
+            process.stdin.write(json.dumps(request) + "\n")
+            process.stdin.flush()
+
+            while True:
+                if not selector.select(timeout=8):
+                    raise TimeoutError("Codex app-server did not respond")
+                line = process.stdout.readline()
+                if not line:
+                    raise BrokenPipeError("Codex app-server closed its output")
+                response = json.loads(line)
+                if response.get("id") == request["id"]:
+                    break
+
+        snapshot = parse_codex_snapshot(response.get("result") or {})
+        save_cache(*snapshot)
+        return snapshot
+    finally:
+        process.kill()
+        process.wait()
+
+
+def read_cached_status():
+    """Fall back to cached values or newest Codex session rate limits."""
+    cached_h, cached_w, cached_r = load_cache()
+    if cached_h is not None and cached_w is not None:
+        return cached_h, cached_w, cached_r
+
+    codex_home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+    sessions = codex_home / "sessions"
+    if not sessions.exists():
+        return cached_h, cached_w, cached_r
+
+    files = sorted(
+        sessions.rglob("*.jsonl"),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    for path in files:
+        lines = path.read_text(errors="replace").splitlines()
+        for line in reversed(lines):
+            if '"rate_limits"' not in line:
+                continue
+            payload = json.loads(line).get("payload") or {}
+            rate_limits = payload.get("rate_limits") or {}
+            hourly, weekly = None, None
+            for window_name in ("primary", "secondary"):
+                window = rate_limits.get(window_name) or {}
+                duration = window.get("window_minutes")
+                if duration == WEEK_MINUTES:
+                    weekly = to_remaining(window)
+                elif duration is not None and duration < WEEK_MINUTES:
+                    hourly = to_remaining(window)
+            if hourly is None:
+                hourly = to_remaining(rate_limits.get("primary"))
+            if weekly is None:
+                weekly = to_remaining(rate_limits.get("secondary"))
+            if hourly is not None or weekly is not None:
+                return (
+                    hourly if hourly is not None else cached_h,
+                    weekly if weekly is not None else cached_w,
+                    cached_r,
+                )
+    return cached_h, cached_w, cached_r
+
+
+def antigravity_remaining():
+    """Return (five_hour, weekly) remaining Gemini quotas via `agy usage --json`."""
+    agy_bin = find_bin("agy", ["~/.local/bin/agy"])
+    try:
+        acp_dirs = sorted(
+            glob.glob(os.path.expanduser("~/.t3/userdata/providers/antigravity/*/antigravity-acp"))
+        )
+        env = os.environ.copy()
+        env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "1"
+        if acp_dirs:
+            qhome = os.path.expanduser("~/.cache/agy-quota-home")
+            os.makedirs(os.path.join(qhome, ".gemini"), exist_ok=True)
+            link = os.path.join(qhome, ".gemini", "antigravity-cli")
+            if os.path.islink(link) or os.path.exists(link):
+                try:
+                    os.unlink(link)
+                except OSError:
+                    pass
+            os.symlink(acp_dirs[0], link)
+            env["HOME"] = qhome
+
+        res = subprocess.run(
+            [agy_bin, "usage", "--json"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if res.returncode == 0:
+            data = json.loads(res.stdout) or {}
+            groups = (data.get("command") or {}).get("data", {}).get("groups", [])
+            hourly = None
+            weekly = None
+            for g in groups:
+                if "gemini" not in (g.get("name") or "").lower():
+                    continue
+                for b in g.get("buckets", []):
+                    rem = b.get("remaining_fraction")
+                    if not isinstance(rem, (int, float)):
+                        continue
+                    pct = max(0, min(100, round(float(rem) * 100)))
+                    w = b.get("window")
+                    if w == "5h":
+                        hourly = pct
+                    elif w == "weekly":
+                        weekly = pct
+            if hourly is not None or weekly is not None:
+                return hourly, weekly
+    except (json.JSONDecodeError, OSError, subprocess.SubprocessError, TimeoutError):
+        pass
+
+    # Fallback to antigravity-usage CLI (5h only)
+    ag_bin = find_bin(
+        "antigravity-usage",
+        ["~/.nvm/versions/node/*/bin/antigravity-usage", "~/.npm-global/bin/antigravity-usage"],
+    )
+    env = os.environ.copy()
+    ag_dir = str(Path(ag_bin).parent)
+    if ag_dir not in env.get("PATH", ""):
+        env["PATH"] = f"{ag_dir}:{env.get('PATH', '')}"
+
+    result = subprocess.run(
+        [ag_bin, "quota", "--json"],
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=15,
+        env=env,
+    )
+    models = (json.loads(result.stdout) or {}).get("models") or []
+    gem_vals = []
+    for model in models:
+        name = f"{model.get('modelId', '')} {model.get('label', '')}".lower()
+        if "gemini" in name:
+            remaining = model.get("remainingPercentage")
+            if isinstance(remaining, (int, float)):
+                gem_vals.append(max(0, min(100, round(remaining * 100))))
+    return (min(gem_vals, default=None), None)
+
+
+def fmt_pct(val, suffix=""):
+    if val is None:
+        return f"%{{F{COLOR_MUTED}}}--{suffix}%{{F-}}"
+    if val >= 50:
+        color = COLOR_OK
+    elif val >= 20:
+        color = COLOR_WARN
+    else:
+        color = COLOR_LOW
+    return f"%{{F{color}}}{val}%{suffix}%{{F-}}"
+
+
+def main():
+    try:
+        hourly, weekly, reserve = read_live_status()
+    except (
+        BrokenPipeError,
+        json.JSONDecodeError,
+        OSError,
+        subprocess.SubprocessError,
+        TimeoutError,
+    ):
+        hourly, weekly, reserve = read_cached_status()
+
+    try:
+        ag_hourly, ag_weekly = antigravity_remaining()
+    except (
+        json.JSONDecodeError,
+        OSError,
+        subprocess.SubprocessError,
+        TimeoutError,
+    ):
+        ag_hourly, ag_weekly = None, None
+
+    gpt_vals = [fmt_pct(hourly, "h"), fmt_pct(weekly, "w")]
+    if reserve is not None:
+        gpt_vals.append(fmt_pct(reserve, "r"))
+    gpt_part = f"GPT {' '.join(gpt_vals)}"
+
+    ag_part = f"GEM {fmt_pct(ag_hourly, 'h')} {fmt_pct(ag_weekly, 'w')}"
+
+    print(f"{gpt_part}  %{{F{COLOR_MUTED}}}│%{{F-}}  {ag_part}")
+
+
+if __name__ == "__main__":
+    main()

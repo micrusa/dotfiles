@@ -1,0 +1,102 @@
+configuration {
+    modi:                       "run,drun";
+    show-icons:                 false;
+    display-run:                "run:";
+    display-drun:               "app:";
+    font:                       "Iosevka Nerd Font Medium 10";
+    matching:                   "fuzzy";
+    sort:                       true;
+    sorting-method:             "fzf";
+    case-sensitive:             false;
+    disable-history:            false;
+    steal-focus:                true;
+    hover-select:               true;
+    me-select-entry:            "";
+    me-accept-entry:            "MousePrimary";
+}
+
+* {
+    bg:          rgba(11, 15, 23, 72%);
+    bg-sel:      rgba(24, 128, 105, 55%);
+    fg:          #ECFDF7;
+    fg-muted:    #9AC2B3;
+    accent:      #6CF2C2;
+    border-col:  rgba(108, 242, 194, 45%);
+    transparent: rgba(0, 0, 0, 0%);
+
+    background-color: @transparent;
+    text-color:       @fg;
+}
+
+window {
+    transparency:     "real";
+    location:         center;
+    anchor:           center;
+    width:            360px;
+    border:           1px solid;
+    border-color:     @border-col;
+    border-radius:    6px;
+    background-color: @bg;
+    padding:          6px 8px;
+}
+
+mainbox {
+    spacing:          4px;
+    children:         [ "inputbar", "listview" ];
+}
+
+inputbar {
+    spacing:          6px;
+    padding:          3px 4px;
+    border:           0 0 1px 0;
+    border-color:     rgba(108, 242, 194, 25%);
+    children:         [ "prompt", "entry" ];
+}
+
+prompt {
+    text-color:       @accent;
+    font:             "Iosevka Nerd Font Bold 10";
+}
+
+entry {
+    placeholder:       "";
+    cursor:            text;
+    text-color:        @fg;
+}
+
+listview {
+    columns:          1;
+    lines:            6;
+    cycle:            true;
+    dynamic:          true;
+    scrollbar:        false;
+    layout:           vertical;
+    fixed-height:     false;
+    spacing:          1px;
+}
+
+element {
+    padding:          3px 6px;
+    border-radius:    4px;
+    cursor:           pointer;
+    background-color: @transparent;
+    text-color:       @fg-muted;
+}
+
+element normal.normal,
+element alternate.normal {
+    background-color: @transparent;
+    text-color:       @fg-muted;
+}
+
+element selected.normal {
+    background-color: @bg-sel;
+    text-color:       #FFFFFF;
+}
+
+element-text {
+    vertical-align:   0.5;
+    cursor:           inherit;
+    background-color: @transparent;
+    text-color:       inherit;
+}

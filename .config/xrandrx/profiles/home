@@ -1,0 +1,14 @@
+# xrandrx profile: home
+mirror = false
+
+[output.HDMI-1-0]
+primary = true
+mode = 2560x1440
+rate = 99.95
+pos = 0x0
+
+[output.eDP-1]
+primary = false
+mode = 1920x1080
+rate = 144.00
+pos = 2560x0
