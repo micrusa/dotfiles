@@ -25,8 +25,8 @@ gaps outer 0
 # Custom keybinds
 bindsym Print exec flameshot gui
 bindsym $mod+c exec code
-bindsym $mod+n exec zen
-bindsym $mod+Shift+n exec zen --incognito
+bindsym $mod+n exec ardia
+bindsym $mod+Shift+n exec ardia --incognito
 
 # Start program launcher (rofi — minimal frosted glass, run mode)
 bindsym $mod+d exec --no-startup-id rofi -no-lazy-grab -show run
@@ -148,7 +148,7 @@ for_window [class="(?i)virtualbox"] floating enable border normal
 for_window [class="Xfburn"] floating enable
 
 # Custom workspace assignments
-assign [class="zen"] $ws2
+assign [class="ardia"] $ws2
 assign [class="code"] $ws3
 assign [class="idea"] $ws3
 assign [class="discord"] $ws4
@@ -221,7 +221,6 @@ exec --no-startup-id nm-applet
 # Unavailable: exec_always --no-startup-id ff-theme-util
 # Unavailable: exec_always --no-startup-id fix_xcursor
 exec_always --no-startup-id ~/.config/polybar/launch.sh --shapes
-exec zen
 exec flameshot
 exec spotify
 
