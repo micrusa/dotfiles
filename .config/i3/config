@@ -28,7 +28,7 @@ bindsym $mod+c exec --no-startup-id ~/.config/i3/ardia-open https://chatgpt.com 
 bindsym $mod+g exec --no-startup-id ~/.config/i3/ardia-open https://gemini.google.com gemini.google.com
 bindsym $mod+n exec ardia
 bindsym $mod+Shift+n exec ardia --incognito
-bindsym $mod+t exec --no-startup-id ~/.config/i3/ardia-tabs
+bindsym $mod+e exec --no-startup-id ~/.config/i3/ardia-tabs
 
 # Start program launcher (rofi — minimal frosted glass, run mode)
 bindsym $mod+d exec --no-startup-id rofi -no-lazy-grab -show run
@@ -56,7 +56,7 @@ bindsym $mod+v split v;exec notify-send 'tile vertically'
 
 bindsym $mod+f fullscreen toggle
 
-bindsym $mod+e layout toggle split
+# bindsym $mod+e layout toggle split (reassigned to unified T3/Ardia switcher)
 
 bindsym $mod+Shift+space floating toggle
 

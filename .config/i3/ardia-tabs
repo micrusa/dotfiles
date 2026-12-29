@@ -1,50 +1,168 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! raw=$(ardia tabs --flat --json 2>&1); then
-    notify-send -u normal "Ardia tabs" "${raw:-Could not reach Ardia. Check Settings › Plugins › Command Line.}"
-    exit 1
-fi
+# Unified Rofi switcher for T3 Code threads + Ardia browser tabs
+# Priority order:
+#   1. Recently active T3 threads (unsettled, active within RECENT_HOURS)
+#   2. Loaded Ardia browser tabs (asleep == false)
+#   3. Sleeping Ardia browser tabs (asleep == true)
+#   4. Older active T3 threads (unsettled, > RECENT_HOURS)
+#   5. Settled T3 threads (most recent SETTLED_LIMIT)
 
-mapfile -t parsed < <(python3 -c '
-import json, sys
+RECENT_HOURS=24
+SETTLED_LIMIT=150
+
+ardia_raw=$(ardia tabs --flat --json 2>/dev/null || echo "[]")
+
+mapfile -t parsed < <(python3 - "$RECENT_HOURS" "$SETTLED_LIMIT" <<'PY' "$ardia_raw"
+import json, os, sqlite3, sys
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-data = json.loads(sys.stdin.read())
-tabs = data if isinstance(data, list) else data.get("tabs", [])
+recent_hours = float(sys.argv[1])
+settled_limit = int(sys.argv[2])
+ardia_raw = sys.argv[3]
 
-for t in tabs:
-    tid = t.get("id") or ""
-    if not tid:
-        continue
-    title = (t.get("title") or "").replace("\n", " ").replace("\t", " ").strip()
-    url = (t.get("url") or "").strip()
-    host = urlparse(url).netloc.removeprefix("www.") if url else ""
-    label = title or url or tid
-    if host and host.lower() not in label.lower():
-        label = f"{label}  —  {host}"
-    if t.get("active"):
-        label = f"● {label}"
-    print(f"{tid}\t{label}")
-' <<< "$raw")
+now = datetime.now(timezone.utc)
+
+tier1_recent_threads = []   # unsettled, <= recent_hours
+tier2_loaded_tabs = []      # ardia, asleep == false
+tier3_sleeping_tabs = []    # ardia, asleep == true
+tier4_older_threads = []    # unsettled, > recent_hours
+tier5_settled_threads = []  # settled
+
+# --- 1. T3 Code threads (read-only SQLite) ---
+t3_dir = os.path.expanduser("~/.t3/userdata")
+db_path = os.path.join(t3_dir, "statev2.sqlite")
+env_path = os.path.join(t3_dir, "environment-id")
+env_id = ""
+if os.path.isfile(env_path):
+    with open(env_path, "r", encoding="utf-8") as f:
+        env_id = f.read().strip()
+
+if os.path.isfile(db_path) and env_id:
+    try:
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=0.5)
+        con.row_factory = sqlite3.Row
+        rows = con.execute("""
+            SELECT t.thread_id, p.title AS project, t.title, t.updated_at, t.payload_json
+            FROM orchestration_v2_projection_threads t
+            LEFT JOIN projection_projects p ON p.project_id = t.project_id
+            WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
+            ORDER BY t.updated_at DESC
+            LIMIT 600
+        """).fetchall()
+        con.close()
+
+        for r in rows:
+            tid = r["thread_id"] or ""
+            if not tid or tid.startswith("thread:delegated-task:"):
+                continue
+            pj = json.loads(r["payload_json"]) if r["payload_json"] else {}
+            lin = pj.get("lineage") or {}
+            if lin.get("parentThreadId") or lin.get("relationshipToParent") == "subagent":
+                continue
+
+            title = (r["title"] or "Untitled").replace("\n", " ").replace("\t", " ").strip()
+            proj = (r["project"] or "").replace("\n", " ").replace("\t", " ").strip()
+            proj_tag = f"[{proj}] " if proj and proj != "No project" else ""
+
+            ts_candidates = [x for x in (pj.get("lastVisitedAt"), r["updated_at"]) if x]
+            ts = max(ts_candidates) if ts_candidates else "1970-01-01T00:00:00Z"
+            try:
+                dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                age_hours = max(0.0, (now - dt).total_seconds() / 3600.0)
+            except Exception:
+                age_hours = 99999.0
+
+            target = f"t3\t{env_id}\t{tid}"
+            if pj.get("settledAt"):
+                if len(tier5_settled_threads) < settled_limit:
+                    tier5_settled_threads.append((age_hours, target, f"✓ {proj_tag}{title}"))
+            elif age_hours <= recent_hours:
+                tier1_recent_threads.append((age_hours, target, f"⚡ {proj_tag}{title}"))
+            else:
+                tier4_older_threads.append((age_hours, target, f"💬 {proj_tag}{title}"))
+    except Exception:
+        pass
+
+tier1_recent_threads.sort(key=lambda x: x[0])
+tier4_older_threads.sort(key=lambda x: x[0])
+tier5_settled_threads.sort(key=lambda x: x[0])
+
+# --- 2. Ardia browser tabs ---
+try:
+    data = json.loads(ardia_raw)
+    tabs = data if isinstance(data, list) else data.get("tabs", [])
+    for idx, t in enumerate(tabs):
+        tid = t.get("id") or ""
+        if not tid:
+            continue
+        title = (t.get("title") or "").replace("\n", " ").replace("\t", " ").strip()
+        url = (t.get("url") or "").strip()
+        host = urlparse(url).netloc.removeprefix("www.") if url else ""
+        label = title or url or tid
+        if host and host.lower() not in label.lower():
+            label = f"{label}  —  {host}"
+
+        active = bool(t.get("active"))
+        pinned = bool(t.get("pinned"))
+        asleep = bool(t.get("asleep"))
+        target = f"tab\t{tid}\t-"
+
+        if asleep:
+            tier3_sleeping_tabs.append((not pinned, idx, target, f"💤 {label}"))
+        else:
+            prefix = "🌐 ● " if active else "🌐 "
+            tier2_loaded_tabs.append((not active, not pinned, idx, target, f"{prefix}{label}"))
+except Exception:
+    pass
+
+tier2_loaded_tabs.sort(key=lambda x: (x[0], x[1], x[2]))
+tier3_sleeping_tabs.sort(key=lambda x: (x[0], x[1]))
+
+items = (
+    [(t, l) for _, t, l in tier1_recent_threads]
+    + [(t, l) for _, _, _, t, l in tier2_loaded_tabs]
+    + [(t, l) for _, _, t, l in tier3_sleeping_tabs]
+    + [(t, l) for _, t, l in tier4_older_threads]
+    + [(t, l) for _, t, l in tier5_settled_threads]
+)
+
+for target, label in items:
+    print(f"{target}\t{label}")
+PY
+)
 
 if [[ ${#parsed[@]} -eq 0 ]]; then
-    notify-send -u low "Ardia tabs" "No open tabs found."
+    notify-send -u low "Switcher" "No open T3 threads or Ardia tabs found."
     exit 0
 fi
 
-ids=()
+kinds=()
+arg1s=()
+arg2s=()
 labels=()
 for line in "${parsed[@]}"; do
-    ids+=("${line%%$'\t'*}")
-    labels+=("${line#*$'\t'}")
+    IFS=$'\t' read -r kind a1 a2 label <<< "$line"
+    kinds+=("$kind")
+    arg1s+=("$a1")
+    arg2s+=("$a2")
+    labels+=("$label")
 done
 
-idx=$(printf '%s\n' "${labels[@]}" | rofi -dmenu -i -p "tabs:" -format i \
-    -theme-str 'window { width: 580px; } listview { lines: 10; }') || exit 0
+idx=$(printf '%s\n' "${labels[@]}" | rofi -dmenu -i -p "jump:" -format i \
+    -theme-str 'window { width: 640px; } listview { lines: 12; }') || exit 0
 
 [[ -n "$idx" ]] || exit 0
-tab_id="${ids[$idx]}"
 
-ardia tabs activate "$tab_id" >/dev/null 2>&1 || true
-i3-msg '[class="ardia"] focus' >/dev/null 2>&1 || true
+case "${kinds[$idx]}" in
+    t3)
+        env -u ELECTRON_RUN_AS_NODE gio open "t3code://threads/${arg1s[$idx]}/${arg2s[$idx]}" >/dev/null 2>&1 || true
+        i3-msg '[class="com.t3tools.T3Code"] focus' >/dev/null 2>&1 || true
+        ;;
+    tab)
+        ardia tabs activate "${arg1s[$idx]}" >/dev/null 2>&1 || true
+        i3-msg '[class="ardia"] focus' >/dev/null 2>&1 || true
+        ;;
+esac
