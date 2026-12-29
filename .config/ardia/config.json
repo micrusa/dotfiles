@@ -1,5 +1,12 @@
 {
   "$schema": "./config.schema.json",
   "theme": "aurora-borealis",
-  "settings": {}
+  "settings": {
+    "shortcuts": {
+      "previousProfile": "",
+      "nextProfile": "",
+      "back": "cmd+opt+left",
+      "forward": "cmd+opt+right"
+    }
+  }
 }
