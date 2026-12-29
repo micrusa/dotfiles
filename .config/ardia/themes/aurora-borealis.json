@@ -1,0 +1,16 @@
+{
+  "$schema": "../theme.schema.json",
+  "dark": {
+    "accent": "#42D99A",
+    "panel": "#0B0F17",
+    "textPrimary": "#ECFDF7",
+    "commandBarSelected": "#188069",
+    "commandBarHover": "#171D26"
+  },
+  "metrics": {
+    "radius": {
+      "row": 6,
+      "panel": 8
+    }
+  }
+}
