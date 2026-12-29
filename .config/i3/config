@@ -27,6 +27,7 @@ bindsym Print exec flameshot gui
 bindsym $mod+c exec code
 bindsym $mod+n exec ardia
 bindsym $mod+Shift+n exec ardia --incognito
+bindsym $mod+t exec --no-startup-id ~/.config/i3/ardia-tabs
 
 # Start program launcher (rofi — minimal frosted glass, run mode)
 bindsym $mod+d exec --no-startup-id rofi -no-lazy-grab -show run

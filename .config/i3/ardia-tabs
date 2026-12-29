@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! raw=$(ardia tabs --flat --json 2>&1); then
+    notify-send -u normal "Ardia tabs" "${raw:-Could not reach Ardia. Check Settings › Plugins › Command Line.}"
+    exit 1
+fi
+
+mapfile -t parsed < <(python3 -c '
+import json, sys
+from urllib.parse import urlparse
+
+data = json.loads(sys.stdin.read())
+tabs = data if isinstance(data, list) else data.get("tabs", [])
+
+for t in tabs:
+    tid = t.get("id") or ""
+    if not tid:
+        continue
+    title = (t.get("title") or "").replace("\n", " ").replace("\t", " ").strip()
+    url = (t.get("url") or "").strip()
+    host = urlparse(url).netloc.removeprefix("www.") if url else ""
+    label = title or url or tid
+    if host and host.lower() not in label.lower():
+        label = f"{label}  —  {host}"
+    if t.get("active"):
+        label = f"● {label}"
+    print(f"{tid}\t{label}")
+' <<< "$raw")
+
+if [[ ${#parsed[@]} -eq 0 ]]; then
+    notify-send -u low "Ardia tabs" "No open tabs found."
+    exit 0
+fi
+
+ids=()
+labels=()
+for line in "${parsed[@]}"; do
+    ids+=("${line%%$'\t'*}")
+    labels+=("${line#*$'\t'}")
+done
+
+idx=$(printf '%s\n' "${labels[@]}" | rofi -dmenu -i -p "tabs:" -format i \
+    -theme-str 'window { width: 580px; } listview { lines: 10; }') || exit 0
+
+[[ -n "$idx" ]] || exit 0
+tab_id="${ids[$idx]}"
+
+ardia tabs activate "$tab_id" >/dev/null 2>&1 || true
+i3-msg '[class="ardia"] focus' >/dev/null 2>&1 || true
