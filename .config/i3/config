@@ -28,7 +28,9 @@ bindsym $mod+c exec --no-startup-id ~/.config/i3/ardia-open https://chatgpt.com 
 bindsym $mod+g exec --no-startup-id ~/.config/i3/ardia-open https://gemini.google.com gemini.google.com
 bindsym $mod+n exec ardia
 bindsym $mod+Shift+n exec ardia --incognito
+bindsym $mod+t exec --no-startup-id sh -c 'ardia run newTab >/dev/null 2>&1 && i3-msg "[class=\"ardia\"] focus" >/dev/null 2>&1 || nohup ardia >/dev/null 2>&1 &'
 bindsym $mod+e exec --no-startup-id ~/.config/i3/ardia-tabs
+bindsym --release $mod+Shift+e exec --no-startup-id ~/.config/i3/t3-new-thread
 
 # Start program launcher (rofi — minimal frosted glass, run mode)
 bindsym $mod+d exec --no-startup-id rofi -no-lazy-grab -show run
@@ -170,8 +172,8 @@ bindsym $mod+Shift+c reload
 # restart i3 inplace (preserves your layout/session, can be used to upgrade i3)
 bindsym $mod+Shift+r restart
 
-# exit i3 (logs you out of your X session)
-bindsym $mod+Shift+e exec "i3-nagbar -t warning -m 'You pressed the exit shortcut. Do you really want to exit i3? This will end your X session.' -b 'Yes, exit i3' 'i3-msg exit'"
+# exit i3 (reassigned Win+Shift+E to new T3 thread; use Win+0 -> e to exit)
+# bindsym $mod+Shift+e exec "i3-nagbar -t warning -m 'You pressed the exit shortcut. Do you really want to exit i3? This will end your X session.' -b 'Yes, exit i3' 'i3-msg exit'"
 
 # Set shut down, restart and locking features
 bindsym $mod+0 mode "$mode_system"

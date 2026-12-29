@@ -30,6 +30,8 @@ Keyboard-first **i3wm** setup on Ubuntu (X11 / NVIDIA) tuned for zero-lag window
 | `Win + Enter` | New Alacritty window (via pre-warmed IPC daemon) |
 | `Win + D` | Rofi application launcher (`run`) |
 | `Win + E` | Unified fuzzy switcher: **T3 Code threads + Ardia tabs** |
+| `Win + Shift + E` | New scratch thread in **T3 Code** (no project) |
+| `Win + T` | New tab in **Ardia** |
 | `Win + N` / `Win + Shift + N` | Open Ardia / Ardia Incognito |
 | `Win + C` | Jump to loaded **ChatGPT** tab (or open one) |
 | `Win + G` | Jump to loaded **Gemini** tab (or open one) |

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if i3-msg '[class="com.t3tools.T3Code"] focus' 2>/dev/null | grep -q '"success":true'; then
+    sleep 0.12
+    xdotool key --clearmodifiers ctrl+alt+n
+else
+    nohup /home/micrusa/T3Code.AppImage >/dev/null 2>&1 &
+fi
