@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+url="${1:?usage: ardia-open <url> [domain...]}"
+shift
+domains=("$@")
+
+if [[ ${#domains[@]} -eq 0 ]]; then
+    domains=("$(python3 -c 'import sys; from urllib.parse import urlparse; print(urlparse(sys.argv[1]).netloc.removeprefix("www."))' "$url")")
+fi
+
+if raw=$(ardia tabs --flat --json 2>/dev/null); then
+    match_id=$(python3 -c '
+import json, sys
+from urllib.parse import urlparse
+
+domains = [d.lower().removeprefix("www.") for d in sys.argv[1:]]
+data = json.loads(sys.stdin.read())
+tabs = data if isinstance(data, list) else data.get("tabs", [])
+
+matches = []
+for t in tabs:
+    tid = t.get("id")
+    turl = t.get("url") or ""
+    if not tid or not turl:
+        continue
+    host = urlparse(turl).netloc.lower().removeprefix("www.")
+    if any(host == d or host.endswith("." + d) for d in domains):
+        matches.append(t)
+
+if matches:
+    # Prefer already-loaded (awake) tabs, then active, then pinned
+    matches.sort(key=lambda t: (
+        bool(t.get("asleep")),
+        not bool(t.get("active")),
+        not bool(t.get("pinned")),
+    ))
+    print(matches[0]["id"])
+' "${domains[@]}" <<< "$raw")
+
+    if [[ -n "$match_id" ]]; then
+        ardia tabs activate "$match_id" >/dev/null 2>&1 || true
+    else
+        ardia tabs open "$url" --activate >/dev/null 2>&1 || true
+    fi
+    i3-msg '[class="ardia"] focus' >/dev/null 2>&1 || true
+else
+    nohup ardia "$url" >/dev/null 2>&1 &
+fi

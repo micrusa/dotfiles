@@ -24,7 +24,8 @@ gaps outer 0
 
 # Custom keybinds
 bindsym Print exec flameshot gui
-bindsym $mod+c exec code
+bindsym $mod+c exec --no-startup-id ~/.config/i3/ardia-open https://chatgpt.com chatgpt.com chat.openai.com
+bindsym $mod+g exec --no-startup-id ~/.config/i3/ardia-open https://gemini.google.com gemini.google.com
 bindsym $mod+n exec ardia
 bindsym $mod+Shift+n exec ardia --incognito
 bindsym $mod+t exec --no-startup-id ~/.config/i3/ardia-tabs
